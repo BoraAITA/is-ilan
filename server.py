@@ -38,14 +38,30 @@ USER_AGENTS = [
     " Gecko/20100101 Firefox/121.0",
 ]
 
-# In-memory cache
+# In-memory cache with automatic eviction
 _cache = {}
 CACHE_TTL = 120  # seconds
+CACHE_MAX_SIZE = 500  # max entries before eviction
+
+
+def _evict_cache():
+    """Remove expired entries and enforce max size."""
+    now = time.time()
+    # Remove expired
+    expired = [k for k, v in _cache.items() if now - v["ts"] >= CACHE_TTL]
+    for k in expired:
+        del _cache[k]
+    # Enforce max size (drop oldest)
+    if len(_cache) > CACHE_MAX_SIZE:
+        sorted_keys = sorted(_cache, key=lambda k: _cache[k]["ts"])
+        for k in sorted_keys[: len(_cache) - CACHE_MAX_SIZE]:
+            del _cache[k]
 
 
 def _cached(key, ttl=CACHE_TTL):
     def decorator(fn):
         def wrapper(*args, **kwargs):
+            _evict_cache()
             now = time.time()
             cache_key = key(*args, **kwargs) if callable(key) else key
             if cache_key in _cache and now - _cache[cache_key]["ts"] < ttl:
